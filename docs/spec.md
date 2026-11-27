@@ -74,7 +74,8 @@ Favorite Order App is a mobile-first app for sharing our favorite restaurant ord
 - Must be designed mobile first.
 - Must use Vue with Ionic Vue.
 - Must use CapacitorJS for mobile native features (e.g. SMS/text composer, push notifications, network status, app lifecycle/resume, secure storage, share sheet, deep links).
-- Must use a Node.js server with a SQLite database as the backend.
+- Must use a Node.js server with a PostgreSQL database as the backend.
+- The backend (`server/`) must use NestJS (with TypeScript) to implement the REST API.
 - No third-party places/restaurant API.
 - No "Add a restaurant" buttons; restaurants are only added when a user creates an order.
 - No order history or versioning at this time.
@@ -101,8 +102,8 @@ Favorite Order App is a mobile-first app for sharing our favorite restaurant ord
 - Frontend: Vue (Ionic Vue) with TypeScript.
 - Dialogs: `ion-alert` is the standard component for confirmations and success/failure messages.
 - Native layer: CapacitorJS is required for iOS and Android builds and for all mobile native features (via Capacitor plugins, with web fallbacks for the PWA), plus a PWA.
-- Backend: Node.js HTTP/JSON API server (`server/`) using the built-in `node:http` and `node:sqlite` modules (Node 22.13+), with no external runtime dependencies.
-- Database: a single SQLite file (default `server/data/app.db`, configurable via `DATABASE_PATH`) with tables for users, sessions, restaurants (administrator-owned with no user owner, or user-created), orders (belonging to a restaurant), order items (belonging to an order, with a quantity defaulting to 1), order item customizations (remove, add, or substitute), a common toppings list, friendships, and order shares.
+- Backend: NestJS (TypeScript) REST API server (`server/`) on Node.js (22.13+), using the `pg` PostgreSQL client. The API is organized into NestJS modules (e.g. auth, restaurants, orders, friends, shares, toppings) with controllers for REST routes, injectable services for business logic, guards for authentication and access control, and DTOs validated with `class-validator` and `ValidationPipe`. Responses are JSON over HTTP.
+- Database: a PostgreSQL database (connection configured through local environment variables loaded from `server/.env`: `PG_HOST`, `PG_PORT`, `PG_DATABASE`, `PG_USER`, `PG_PASS` and `PG_SCHEMA` (the file holds credentials and must not be committed); schema `PG_SCHEMA` managed with migrations) with tables for users, sessions, restaurants (administrator-owned with no user owner, or user-created), orders (belonging to a restaurant), order items (belonging to an order, with a quantity defaulting to 1), order item customizations (remove, add, or substitute), a common toppings list, friendships, and order shares.
 - Auth: email/password accounts with scrypt-hashed passwords; sign-in returns a 1-hour access token (sent in the `Authorization` header) and an opaque 14-day refresh token stored hashed server-side and rotated on each use via `POST /auth/refresh`; sign-out revokes it. The client stores both tokens with their expiry, retries once after a 401 with a single-flight refresh, and a central auth service gates routes.
 - Connectivity: `navigator.onLine` plus `online`/`offline` events confirmed by a failed request; an Ionic offline banner is shown at the app shell.
 - Access control: enforced in the API so users only see administrator-owned restaurants, their own restaurants and orders, plus orders shared with them by accepted friends; shared orders are read-only for recipients. Users cannot rename or remove administrator-owned restaurants.
