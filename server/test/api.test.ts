@@ -1,7 +1,14 @@
+// @ts-nocheck
+// API tests against PostgreSQL. They use throwaway schemas (PG_TEST_SCHEMA, default "<PG_SCHEMA>_test")
+// that are dropped and recreated on each run, so the application schema is never touched.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { addAdminRestaurant, addAdminTopping, openDatabase, removeAdminTopping } from '../src/db.js';
-import { createApp } from '../src/app.js';
+import { addAdminRestaurant, addAdminTopping, removeAdminTopping } from '../src/database/admin';
+import { createApp, dataSourceOf } from '../src/app';
+import { pgSettings } from '../src/config/env';
+import { dropSchema } from '../src/database/data-source';
+
+const TEST_SCHEMA = process.env.PG_TEST_SCHEMA || `${pgSettings().schema}_test`;
 
 let server;
 let base;
@@ -10,14 +17,26 @@ const mail = [];
 let clockOffset = 0;
 const lastMail = (to) => mail.filter((m) => m.to === to).at(-1);
 
+// Starts an app on a fresh schema and returns it with its base URL.
+async function startApp(schema, options) {
+  await dropSchema(pgSettings({ schema }));
+  const app = await createApp({ ...options, pg: { schema } });
+  await app.listen(0);
+  return { app, base: `http://localhost:${app.getHttpServer().address().port}` };
+}
+
 before(async () => {
-  db = openDatabase(':memory:');
-  server = createApp(db, { mailer: { send: (m) => mail.push(m) }, clock: () => Date.now() + clockOffset });
-  await new Promise((resolve) => server.listen(0, resolve));
-  base = `http://localhost:${server.address().port}`;
+  ({ app: server, base } = await startApp(TEST_SCHEMA, {
+    mailer: { send: (m) => mail.push(m) }, clock: () => Date.now() + clockOffset,
+  }));
+  const ds = dataSourceOf(server);
+  db = { ds, one: async (sql, ...p) => (await ds.query(sql, p))[0] };
 });
 
-after(() => server.close());
+after(async () => {
+  await server.close();
+  await dropSchema(pgSettings({ schema: TEST_SCHEMA }));
+});
 
 async function call(method, path, { token, body } = {}) {
   const res = await fetch(base + path, {
@@ -215,18 +234,18 @@ describe('sign out and forgot password', () => {
 });
 
 describe('refresh tokens', () => {
-  const refreshRow = (t) => db.prepare('select * from refresh_tokens where session_token = ?').get(t);
+  const refreshRow = (t) => db.one('select * from refresh_tokens where session_token = $1', t);
 
   it('issues a 14-day refresh token stored hashed and revokes it on sign-out', async () => {
     const { token, refreshToken, refreshExpiresAt } = await signUp('refresh@example.com');
     assert.ok(refreshToken);
     const days = (Date.parse(refreshExpiresAt) - Date.now()) / 86_400_000;
     assert.ok(days > 13.9 && days <= 14);
-    const row = refreshRow(token);
+    const row = await refreshRow(token);
     assert.notEqual(row.token_hash, refreshToken);
-    assert.equal(row.revoked, 0);
+    assert.equal(row.revoked, false);
     assert.equal((await call('POST', '/api/auth/signout', { token, body: { refreshToken } })).status, 204);
-    assert.equal(refreshRow(token).revoked, 1);
+    assert.equal((await refreshRow(token)).revoked, true);
   });
 
   it('revokes all refresh tokens on password reset', async () => {
@@ -234,7 +253,7 @@ describe('refresh tokens', () => {
     await call('POST', '/api/auth/forgot-password', { body: { email: 'refreshreset@example.com' } });
     const reset = lastMail('refreshreset@example.com').token;
     await call('POST', '/api/auth/reset-password', { body: { token: reset, password: 'newpass456' } });
-    assert.equal(refreshRow(token).revoked, 1);
+    assert.equal((await refreshRow(token)).revoked, true);
   });
 
   it('expires the access token after 1 hour and the refresh token after 2 weeks', async () => {
@@ -316,7 +335,7 @@ describe('delete account', () => {
     assert.equal((await call('POST', '/api/auth/signin', { body: { email: 'del-a@example.com', password: 'secret123' } })).status, 401);
     for (const table of ['restaurants', 'orders', 'order_shares', 'share_links', 'sessions', 'refresh_tokens']) {
       const col = { restaurants: 'owner_id', orders: 'owner_id', order_shares: 'shared_by', share_links: 'owner_id' }[table] ?? 'user_id';
-      assert.equal(db.prepare(`select count(*) as n from ${table} where ${col} = ?`).get(a.user.id).n, 0, table);
+      assert.equal((await db.one(`select count(*) as n from ${table} where ${col} = $1`, a.user.id)).n, 0, table);
     }
   });
 });
@@ -523,7 +542,7 @@ describe('saving orders by restaurant name', () => {
 
 describe('administrator-owned restaurants and auto-fill', () => {
   it('suggests administrator-owned and own restaurants, never other users\' ones', async () => {
-    const adminId = addAdminRestaurant(db, 'Suggest Burger Co');
+    const adminId = await addAdminRestaurant(db.ds, 'Suggest Burger Co');
     const { token } = await signUp('suggest@example.com');
     const { token: other } = await signUp('suggest2@example.com');
     await saveOrder(token, 'Suggest Burger Shack');
@@ -535,7 +554,7 @@ describe('administrator-owned restaurants and auto-fill', () => {
   });
 
   it('saves at a picked administrator-owned restaurant and lists it only for users with orders', async () => {
-    const adminId = addAdminRestaurant(db, 'Admin Pizza');
+    const adminId = await addAdminRestaurant(db.ds, 'Admin Pizza');
     const a = await signUp('adminpick@example.com');
     const b = await signUp('adminpick2@example.com');
     assert.deepEqual((await call('GET', '/api/restaurants', { token: a.token })).data, []);
@@ -553,7 +572,7 @@ describe('administrator-owned restaurants and auto-fill', () => {
   });
 
   it('creates a separate user-created restaurant when a name is typed instead of picked', async () => {
-    addAdminRestaurant(db, 'Typed Tacos');
+    await addAdminRestaurant(db.ds, 'Typed Tacos');
     const { token } = await signUp('typed@example.com');
     const o = await saveOrder(token, 'Typed Tacos');
     const [r] = (await call('GET', '/api/restaurants', { token })).data;
@@ -562,7 +581,7 @@ describe('administrator-owned restaurants and auto-fill', () => {
   });
 
   it('suggests both an administrator-owned and a same-named user-created restaurant', async () => {
-    const adminId = addAdminRestaurant(db, 'Twin Grill');
+    const adminId = await addAdminRestaurant(db.ds, 'Twin Grill');
     const { token } = await signUp('twin@example.com');
     const own = await saveOrder(token, 'Twin Grill');
     const res = await call('GET', '/api/restaurant-suggestions?q=twin%20grill', { token });
@@ -570,7 +589,7 @@ describe('administrator-owned restaurants and auto-fill', () => {
   });
 
   it('does not let users rename or remove administrator-owned restaurants', async () => {
-    const adminId = addAdminRestaurant(db, 'Locked Diner');
+    const adminId = await addAdminRestaurant(db.ds, 'Locked Diner');
     const { token } = await signUp('locked@example.com');
     await saveOrder(token, undefined, { restaurantId: adminId });
     assert.equal((await call('PATCH', `/api/restaurants/${adminId}`, { token, body: { name: 'Mine' } })).status, 403);
@@ -605,9 +624,9 @@ describe('administrator-owned restaurants and auto-fill', () => {
 
   it('reads toppings seeded and maintained by the administrator', async () => {
     const { token } = await signUp('toppings-admin@example.com');
-    addAdminTopping(db, 'Zesty Relish');
+    await addAdminTopping(db.ds, 'Zesty Relish');
     assert.deepEqual((await call('GET', '/api/toppings?q=zesty', { token })).data, ['Zesty Relish']);
-    removeAdminTopping(db, 'Zesty Relish');
+    await removeAdminTopping(db.ds, 'Zesty Relish');
     assert.deepEqual((await call('GET', '/api/toppings?q=zesty', { token })).data, []);
   });
 
@@ -623,12 +642,10 @@ describe('administrator-owned restaurants and auto-fill', () => {
   });
 
   it('works when the toppings list is empty', async () => {
-    const emptyDb = openDatabase(':memory:');
-    emptyDb.exec('delete from toppings');
     const emptyMail = [];
-    const emptyServer = createApp(emptyDb, { mailer: { send: (m) => emptyMail.push(m) } });
-    await new Promise((resolve) => emptyServer.listen(0, resolve));
-    const emptyBase = `http://localhost:${emptyServer.address().port}`;
+    const emptySchema = `${TEST_SCHEMA}_empty`;
+    const { app: emptyServer, base: emptyBase } = await startApp(emptySchema, { mailer: { send: (m) => emptyMail.push(m) } });
+    await dataSourceOf(emptyServer).query('delete from toppings');
     try {
       const signup = await fetch(`${emptyBase}/api/auth/signup`, {
         method: 'POST',
@@ -645,7 +662,8 @@ describe('administrator-owned restaurants and auto-fill', () => {
       assert.equal(res.status, 200);
       assert.deepEqual(await res.json(), []);
     } finally {
-      emptyServer.close();
+      await emptyServer.close();
+      await dropSchema(pgSettings({ schema: emptySchema }));
     }
   });
 });

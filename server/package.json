@@ -1,15 +1,35 @@
-{
+ {
   "name": "favorite-order-server",
-  "version": "1.0.0",
-  "description": "Node + SQLite backend for Favorite Order App",
+  "version": "2.0.0",
+  "description": "NestJS + PostgreSQL backend for Favorite Order App",
   "private": true,
-  "type": "module",
   "engines": {
     "node": ">=22.13"
   },
   "scripts": {
-    "start": "node src/index.js",
-    "dev": "node --watch src/index.js",
-    "test": "node --test"
+    "build": "tsc -p tsconfig.build.json",
+    "start": "npm run build && node dist/src/main.js",
+    "start:prod": "node dist/src/main.js",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "db:check": "npm run build && node dist/scripts/check-connection.js",
+    "migrate:sqlite": "npm run build && node dist/scripts/migrate-sqlite.js",
+    "test": "npm run build && node --test --test-concurrency=1 \"dist/test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.6",
+    "@nestjs/core": "^11.1.6",
+    "@nestjs/platform-express": "^11.1.6",
+    "@nestjs/typeorm": "^11.0.0",
+    "express": "^5.3.0",
+    "pg": "^8.16.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "typeorm": "^0.3.27"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/node": "^22.18.0",
+    "@types/pg": "^8.15.5",
+    "typescript": "^5.9.2"
   }
 }

@@ -1,6 +1,5 @@
 // Common U.S. restaurant chains, imported as administrator-owned restaurants by the
-// "001-seed-common-restaurants" data migration in db.js. Do not edit after release;
-// add a new migration for further changes.
+// SeedCommonRestaurants migration. Do not edit after release; add a new migration for further changes.
 export const COMMON_RESTAURANTS = [
   "McDonald's", 'Starbucks', 'Chick-fil-A', 'Taco Bell', "Wendy's", 'Burger King', "Dunkin'", 'Subway',
   "Domino's", 'Pizza Hut', 'Chipotle Mexican Grill', 'Sonic Drive-In', 'Panera Bread', 'Popeyes', 'KFC',
