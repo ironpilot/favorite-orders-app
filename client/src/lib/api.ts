@@ -6,6 +6,7 @@ import {
   setToken,
   setTokenExpiries,
 } from './tokens';
+import { config } from '@/config';
 
 export { getRefreshToken, getToken, setRefreshToken, setToken } from './tokens';
 
@@ -55,10 +56,9 @@ export function setApiHooks(next: ApiHooks): void {
 const NO_REFRESH = ['/api/auth/signin', '/api/auth/signup', '/api/auth/refresh', '/api/auth/signout'];
 
 async function send(method: string, path: string, body: unknown, token: string | null): Promise<Response> {
-  const baseUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
   let res: Response;
   try {
-    res = await fetch(`${baseUrl}${path}`, {
+    res = await fetch(`${config.apiBaseUrl}${path}`, {
       method,
       headers: {
         'Content-Type': 'application/json',

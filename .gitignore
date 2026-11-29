@@ -3,5 +3,8 @@ dist/
 coverage/
 .env
 .env.local
+.env.*.local
 server/data/
 /.idea
+/client/.env.development
+/client/.env.production

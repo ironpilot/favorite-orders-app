@@ -70,11 +70,13 @@ Server environment variables (read from `server/.env` if present):
 | `DATABASE_PATH` | `data/app.db` | Old SQLite file, used only by `migrate:sqlite` |
 | `ADMIN_RESTAURANTS` | none | Comma-separated admin-owned restaurants, e.g. `Taco Bell,Subway` |
 
-Client environment variable:
+Client environment configuration:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `VITE_API_URL` | `http://localhost:3000` | Base URL of the API |
+| `VITE_API_URL` | `http://localhost:3000` in development; `https://api.example.com` in production | Base URL of the API |
+
+Vite loads `client/.env.development` when running `npm run dev` and `client/.env.production` for production builds (including `npm run cap:sync`). Update the production value to the deployed API URL. To override either file locally without committing a change, use `.env.development.local` or `.env.production.local`; these local files take precedence and are ignored by Git. Client environment values are embedded into the build, so set the right value before building for deployment.
 
 ## Build
 
@@ -103,7 +105,7 @@ npm run cap:android  # sync, then open Android Studio
 npm run cap:ios      # sync, then open Xcode (macOS only)
 ```
 
-Android builds need Android Studio and a JDK. iOS builds need macOS and Xcode. On a device or emulator, set `VITE_API_URL` to an address the device can reach before you build (for example `http://10.0.2.2:3000` on the Android emulator).
+Android builds need Android Studio and a JDK. iOS builds need macOS and Xcode. On a device or emulator, set `VITE_API_URL` to an address the device can reach before you build (for example `http://10.0.2.2:3000` on the Android emulator), using the relevant `.env.*.local` override if needed.
 
 ## Test, lint and type-check
 

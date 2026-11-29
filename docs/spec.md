@@ -61,6 +61,7 @@ Favorite Order App is a mobile-first app for sharing our favorite restaurant ord
 - While offline, the "add order" button is disabled with a message explaining a connection is needed.
 - The restaurant list is sized for up to roughly 100 restaurants; no special large-list handling.
 - Refreshed data is shown without blocking the UI; the previous content stays visible while a refresh runs.
+- The client API base URL is configurable per environment, with separate development and production configuration files.
 
 ## Features
 - **Share an Order with Another User (Primary Feature)**: Share a favorite order directly with another user in the app so they can view it and save it to their own orders.
@@ -107,7 +108,7 @@ Favorite Order App is a mobile-first app for sharing our favorite restaurant ord
 - Auth: email/password accounts with scrypt-hashed passwords; sign-in returns a 1-hour access token (sent in the `Authorization` header) and an opaque 14-day refresh token stored hashed server-side and rotated on each use via `POST /auth/refresh`; sign-out revokes it. The client stores both tokens with their expiry, retries once after a 401 with a single-flight refresh, and a central auth service gates routes.
 - Connectivity: `navigator.onLine` plus `online`/`offline` events confirmed by a failed request; an Ionic offline banner is shown at the app shell.
 - Access control: enforced in the API so users only see administrator-owned restaurants, their own restaurants and orders, plus orders shared with them by accepted friends; shared orders are read-only for recipients. Users cannot rename or remove administrator-owned restaurants.
-- Client configuration: the app reaches the API at `VITE_API_URL` (default `http://localhost:3000`).
+- Client configuration: the app reaches the API at the `VITE_API_URL` base URL, centralized in the client config module. Vite loads `client/.env.development` for development and `client/.env.production` for production builds; each file can grow to hold additional environment-specific client settings. Development defaults to `http://localhost:3000`; production uses the deployed API URL. Environment-specific `.local` files can override these values and are not committed.
 - Privacy: orders are private by default; sharing creates an explicit share record.
 - Friends: a friends table with pending/accepted status gates direct sharing; share links use separate link records with expiry and opener tracking.
 - Restaurants: administrator-owned (pre-populated) or user-created free-text entries, with no external API; the add-order field auto-fills from both. Different spellings are kept as separate entries (a user-created restaurant may share a name with an administrator-owned one) and restaurants persist independently of their orders.
